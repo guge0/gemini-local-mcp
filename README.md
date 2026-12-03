@@ -1,5 +1,7 @@
 # gemini-local-mcp
 
+> **中文** | [English](README_EN.md)
+>
 > Windows 10/11 · Python 3.11+ · FastMCP (Streamable HTTP) · OAuth 2.1 + PKCE · MIT License
 
 让云端 **Gemini App（Custom Connected App）** 安全直连你的 Windows 电脑：在白名单目录内读写代码，并异步调度本地 CLI Worker（如 Claude Code、Antigravity CLI `agy`、Codex 等）。
@@ -155,7 +157,8 @@ gemini-local-mcp/
 ├── test_suite.py           # 8 项端到端自动化测试（安全、文件、异步调度、OAuth 2.1）
 ├── .gitignore              # 排除 .runtime/、.venv/、config.json、workers.json
 ├── LICENSE                 # MIT License
-└── README.md
+├── README.md               # 中文文档
+└── README_EN.md            # English documentation
 ```
 
 ---
