@@ -51,6 +51,11 @@ mcp = FastMCP(
         "新对话请先调用 get_capabilities() 了解当前可用的 CLI Worker、成本等级与允许访问的目录白名单。"
         "所有文件读写（fs_list/fs_read/fs_write/fs_patch）和任务派发（dispatch_worker）仅在 allowed_roots "
         "白名单目录内执行；长耗时任务请使用 dispatch_worker 异步启动并通过 get_task_status() 轮询进度。"
+        "当遇到 PermissionError（目标路径不在 allowed_roots 内）时，请主动用通俗语言告知用户具体缺少哪个目录或盘符，"
+        "并提示用户将其添加到项目 config.json 的 allowed_roots 数组中（Windows 路径需写双反斜杠，如 \"E:\\\\Workspace\" 或 \"E:\\\\\"），"
+        "保存后立即热生效，无需重启 Start-MCP.bat。"
+        "当目标 CLI Worker 显示 available=false 或执行命令被权限模式拦截时，请主动说明原因并指引用户检查 workers.json "
+        "中的可执行文件路径或权限参数（修改 workers.json 同样热生效；若新安装了 CLI 并修改系统 PATH，则需重启 Start-MCP.bat）。"
     ),
 )
 

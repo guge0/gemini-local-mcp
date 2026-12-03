@@ -33,31 +33,42 @@ If you use **Claude Code / Cursor / Antigravity**, send this repository URL alon
 
 ### Agent Runbook
 
-1. **Verify prerequisites**: Confirm Python 3.11+ (`py -3.12` or `python --version`) and `tailscale` (`tailscale status`). If Tailscale is not logged in or MagicDNS + Funnel are not enabled in the admin console, ask the user to enable them first.
+After cloning this repository, **guide the user in plain, non-technical language** through the following 7 steps:
+
+1. **Inspect prerequisites, drives, and installed CLIs**:
+   - Check Python 3.11+ (`py -3.12` or `python --version`) and `tailscale` (`tailscale status`).
+   - List the user's actual local drives (e.g., `C:\`, `D:\`, `E:\`), common workspace folders, and installed local CLIs (`claude`, `agy`, `codex`, etc. in `PATH` or absolute paths).
+   - If Tailscale is not signed in yet, ask the user to sign in on their desktop app first.
 2. **Expose port `8765` via Tailscale Funnel**:
    ```powershell
    tailscale funnel --bg 8765
    tailscale funnel status
    ```
-   Extract the public HTTPS origin `https://<device>.<tailnet>.ts.net`.
-3. **Create local config files** (never commit to Git):
+   - If the terminal says Funnel is not enabled yet and prints an enablement URL, **give that exact link to the user to click "Enable"**, then re-run the command and extract `https://<device>.<tailnet>.ts.net`.
+3. **Ask the user 3 plain-language questions before writing configs (never silently grant high-risk permissions)**:
+   - **① Which folders or drives to allow (`allowed_roots`)**: Show the drives detected in Step 1. Recommend allowing **specific project folders first** (e.g. `D:\Workspace` or Desktop), warn **against opening the entire `C:\` drive unless truly needed**, and let them know `config.json` hot-reloads immediately without restarting the server.
+   - **② Local worker permission level (`workers.json`)**: Explain clearly in plain language:
+     - *Safe default (recommended)*: Claude Code runs with `--permission-mode acceptEdits`, meaning it can edit files inside allowed folders but **cannot** run arbitrary system commands.
+     - *Power-user mode (opt-in)*: Ask if they want workers to run tests or shell commands (either relaxing CLI flags or adding the optional `local_shell` PowerShell worker—always warn clearly that `allowed_roots` cannot stop PowerShell commands from accessing paths outside the whitelist).
+   - **③ Daily launch preference**: Ask whether to create Desktop shortcuts (`Start-MCP` / `Stop-MCP`) and/or register Windows login auto-start so they don't have to launch it manually after reboot.
+4. **Generate local config files** (never commit to Git):
    - Copy `config.example.json` to `config.json` and `workers.example.json` to `workers.json`.
    - Generate 32+ character random secrets for `auth_token`, `oauth_client_secret`, and `oauth_passcode`.
-   - Set `public_base_url` to `https://<device>.<tailnet>.ts.net`.
-   - Ask the user which local folders to allow and write them into `allowed_roots` (e.g. `["D:\\Workspace"]`).
-4. **Detect installed local CLIs**: Check availability of `claude`, `agy`, `codex`, etc. in `PATH` (or absolute paths) and update `workers.json` accordingly.
+   - Set `public_base_url` to `https://<device>.<tailnet>.ts.net`, write the user's chosen `allowed_roots` (using double backslashes `\\` in JSON), and update `workers.json` with detected CLI paths and chosen permission level.
 5. **Start and verify both local & public endpoints**:
    - Run `powershell -ExecutionPolicy Bypass -File .\start_server.ps1` (or have the user double-click `Start-MCP.bat`).
    - Verify both endpoints return `{"status": "ok", "service": "local-orchestrator-mcp"}`:
      - `http://127.0.0.1:8765/health`
      - `https://<device>.<tailnet>.ts.net/health`
    - Verify `https://<device>.<tailnet>.ts.net/.well-known/oauth-protected-resource` returns HTTP `200`.
-6. **Return the 4 connection values and user instructions**:
+6. **Set up shortcuts / auto-start if requested**:
+   - Create Desktop shortcuts pointing to `Start-MCP.bat` and `Stop-MCP.bat`, and/or register the Windows Task Scheduler login task from the "Daily Usage & Auto-Start" section.
+7. **Return the 4 connection values and simple user instructions**:
    - **MCP Server URL**: `https://<device>.<tailnet>.ts.net/mcp` (remind the user the `/mcp` suffix is required)
    - **OAuth Client ID**: `oauth_client_id` from `config.json`
    - **OAuth Client Secret**: `oauth_client_secret` from `config.json`
-   - **Browser Confirmation Passcode**: `oauth_passcode` from `config.json` (remind the user to enter it only on the popup browser authorization page, not in Gemini's settings form)
-   - Explicitly tell the user: open Gemini App -> **Settings -> Connected Apps -> Add Custom Connected App**; after a reboot or closing the terminal, they must double-click `Start-MCP.bat` again (or ask if they want Windows login auto-start configured per the "Daily Usage & Auto-Start" section).
+   - **Browser Confirmation Passcode**: `oauth_passcode` from `config.json` (remind the user to enter it only on the popup browser authorization page, **not** in Gemini's settings form)
+   - Explicitly tell the user: open Gemini App -> **Settings -> Connected Apps -> Add Custom Connected App**; Gemini will ask for permission the first time each tool runs (just click Allow); if auto-start is not enabled, they need to double-click `Start-MCP.bat` again after rebooting or closing the terminal.
 
 ---
 
@@ -175,6 +186,41 @@ To remove the auto-start task later:
 ```powershell
 Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
 ```
+
+---
+
+## Disk & Permission Settings Explained (Beginner Friendly)
+
+Everything Gemini can access on your computer is controlled locally across **3 clear layers**:
+
+### 1. Allowed Folders & Drives (`allowed_roots` in `config.json`)
+
+Gemini can only read or edit files inside folders listed in `allowed_roots`. Everything else is blocked with `PermissionError`.
+
+- **JSON path syntax**: Always use **double backslashes** (`\\`) for Windows paths in JSON:
+  ```json
+  "allowed_roots": [
+    "D:\\Workspace",
+    "E:\\",
+    "C:\\Users\\YourName\\Desktop"
+  ]
+  ```
+- **Specific folder vs whole drive**:
+  - Start by allowing **specific project folders** (e.g. `"D:\\Workspace"`) or a secondary data drive (e.g. `"E:\\"`).
+  - If your PC only has a `C:` drive, allow specific folders (like your workspace or Desktop) instead of opening the entire `"C:\\"` drive.
+- **Hot reload**: Any change you save in `config.json` takes effect immediately—**no need to restart `Start-MCP.bat`**.
+
+### 2. Local Worker Permissions (`workers.json`)
+
+When Gemini dispatches local CLI tools via `dispatch_worker`, what they can do is controlled by `workers.json`:
+
+- **Safe default (recommended)**: The default Claude Code entries use `--permission-mode acceptEdits`, which allows editing files inside the workspace while **blocking system shell commands**.
+- **Running tests or commands (opt-in)**: If you want workers to execute tests or local scripts, adjust the CLI flags in `workers.json` or manually add the optional `local_shell` (PowerShell) entry shown in the Advanced section.
+- **Hot reload**: Edits to `workers.json` take effect immediately without restarting (restart `Start-MCP.bat` only if you just installed a new CLI and updated your Windows `PATH`).
+
+### 3. Built-in Guidance During Daily Chats
+
+If you ask Gemini to touch a folder outside `allowed_roots` or use a CLI that isn't installed yet, the MCP server's built-in instructions prompt Gemini to **tell you in plain language exactly which path or setting to add in `config.json` / `workers.json`** so you can fix it on the spot.
 
 ---
 

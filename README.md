@@ -33,33 +33,42 @@
 
 ### Agent 自动部署清单（Agent Runbook）
 
-本地 Agent 收到仓库后，按以下 6 步顺序执行即可帮用户连上 Gemini：
+本地 Agent 收到仓库后，**面向普通用户用通俗语言交互**，按以下 7 步顺序执行即可帮用户安全连上 Gemini：
 
-1. **检查前置环境**：确认本机存在 Python 3.11+（`py -3.12` 或 `python --version`）与 `tailscale`（`tailscale status`）。若用户尚未登录 Tailscale 或未在后台开启 MagicDNS + Funnel，先提示用户完成。
+1. **检查前置环境与本机磁盘**：
+   - 检查 Python 3.11+（`py -3.12` 或 `python --version`）与 `tailscale`（`tailscale status`）。
+   - 检测本机实际有哪些可用盘符（如 `C:\`、`D:\`、`E:\`）和常见工作目录，以及已安装的本地 CLI（`claude`、`agy`、`codex` 等是否在 `PATH` 或本地路径）。
+   - 若用户尚未登录 Tailscale，先用一句话引导用户在电脑端登录。
 2. **开启 Tailscale Funnel 映射 `8765` 端口**：
    ```powershell
    tailscale funnel --bg 8765
    tailscale funnel status
    ```
-   从输出中提取公网 HTTPS 域名 `https://<device>.<tailnet>.ts.net`。
-3. **生成本地配置文件**（禁止提交到 Git）：
+   - 如果终端提示 Funnel 尚未开启并给出一个网页链接，**直接把链接发给用户点击“Enable”开启**，开启后再重跑一次上述命令，从中提取公网 HTTPS 域名 `https://<device>.<tailnet>.ts.net`。
+3. **主动用选择题向用户确认 3 项权限与偏好（不要替用户默认放开高危权限）**：
+   - **① 开放哪些磁盘/文件夹（`allowed_roots`）**：列出第 1 步查到的本机盘符，建议用户**优先只选工作文件夹**（例如 `D:\Workspace` 或桌面），明确提醒**非必要不要直接开放整个 `C:\`**，并告知用户以后随时可以改 `config.json` 增删，改完立刻生效无需重启。
+   - **② 本地 Worker 权限级别（`workers.json`）**：用大白话向用户解释并确认：
+     - *保守模式（默认推荐）*：Claude Code 使用 `--permission-mode acceptEdits`，只允许改写代码/文档，**不会**自动执行系统命令；
+     - *增强模式（按需开启）*：是否需要让 Agent 具备跑测试/执行终端命令的能力（如调整 CLI 权限参数，或额外启用 `local_shell` PowerShell Worker，启用前必须口头告知：`allowed_roots` 无法限制 PowerShell 内部命令越界）。
+   - **③ 日常启动方式**：询问用户是否顺手在桌面创建 `Start-MCP` / `Stop-MCP` 快捷方式，或直接注册为 Windows 登录自动后台启动（免去每次重启电脑后手动点开）。
+4. **生成本地配置文件**（禁止提交到 Git）：
    - 复制 `config.example.json` 为 `config.json`，复制 `workers.example.json` 为 `workers.json`。
    - 为 `auth_token`、`oauth_client_secret`、`oauth_passcode` 各自生成 32 位以上高强度随机字符串。
-   - 将 `public_base_url` 设为第 2 步获取的 `https://<device>.<tailnet>.ts.net`。
-   - 询问用户希望开放哪些目录，写入 `allowed_roots`（例如 `["D:\\Workspace"]`）。
-4. **检测本机可用 CLI**：检查 `claude`、`agy`、`codex` 等是否在 `PATH`（或本地绝对路径），按实际可用情况更新 `workers.json`。
+   - 将 `public_base_url` 设为第 2 步获取的 `https://<device>.<tailnet>.ts.net`，按用户第 3 步的选择写入 `allowed_roots`（JSON 路径注意双反斜杠）并按实测 CLI 路径更新 `workers.json`。
 5. **启动服务并做双端健康检查**：
    - 运行 `powershell -ExecutionPolicy Bypass -File .\start_server.ps1`（或提示用户双击 `Start-MCP.bat`）。
    - 验证以下两个接口均返回 `{"status": "ok", "service": "local-orchestrator-mcp"}`：
      - `http://127.0.0.1:8765/health`
      - `https://<device>.<tailnet>.ts.net/health`
    - 验证 `https://<device>.<tailnet>.ts.net/.well-known/oauth-protected-resource` 返回 `200`。
-6. **向用户输出 4 项连接信息与后续操作指引**：
+6. **按用户选择落盘快捷方式 / 开机自启**：
+   - 若用户需要桌面快捷方式，指向项目内的 `Start-MCP.bat` 与 `Stop-MCP.bat`；若需要开机自启，按本文档「日常使用与开机自启」注册 Windows 任务计划程序。
+7. **向用户输出 4 项连接信息与极简接入指引**：
    - **MCP 服务器 URL**：`https://<device>.<tailnet>.ts.net/mcp`（提醒用户末尾必须带 `/mcp`）
    - **OAuth Client ID**：`config.json` 中的 `oauth_client_id`
    - **OAuth Client Secret**：`config.json` 中的 `oauth_client_secret`
-   - **浏览器弹窗确认口令**：`config.json` 中的 `oauth_passcode`（提醒用户仅在跳转后的授权网页中输入，不要填在 Gemini 设置表单里）
-   - 明确告知用户：入口在 Gemini App **设置 -> Connected Apps（已关联的应用）-> `+ 自定义`**；以后重启电脑或关闭终端后需要重新双击 `Start-MCP.bat`（或询问用户是否直接按本文档「日常使用与开机自启」配置登录自启）。
+   - **浏览器弹窗确认口令**：`config.json` 中的 `oauth_passcode`（提醒用户仅在跳转后的授权网页中输入，**不要**填在 Gemini 设置表单里）
+   - 明确告知用户：入口在 Gemini App **设置 -> Connected Apps（已关联的应用）-> `+ 自定义`**；首次在对话里调用工具时 Gemini 会弹窗要求确认，点允许即可；如未配开机自启，以后重启电脑或关闭窗口后需重新双击 `Start-MCP.bat`。
 
 ---
 
@@ -179,6 +188,41 @@ Register-ScheduledTask -TaskName "GeminiLocalMCP" -Action $Action -Trigger $Trig
 ```powershell
 Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
 ```
+
+---
+
+## 磁盘目录与权限设置速查（新手必读）
+
+很多用户最关心“**Gemini 到底能碰我电脑上的哪些东西？怎么调权限？**”——这套网关把权限分成 **3 层**，全部由你本机的配置文件掌控：
+
+### 1. 磁盘与目录白名单（`config.json` 里的 `allowed_roots`）
+
+只有写进 `allowed_roots` 的文件夹或磁盘，Gemini 才能查看和读写；其余路径会被网关直接拒绝。
+
+- **写法注意**：JSON 文件里的 Windows 反斜杠必须写**两个**（`\\`），否则会报格式错误：
+  ```json
+  "allowed_roots": [
+    "D:\\Workspace",
+    "E:\\",
+    "C:\\Users\\你的用户名\\Desktop"
+  ]
+  ```
+- **开放文件夹 vs 开放整个盘符**：
+  - 优先建议**只开放你的工作文件夹**（如 `"D:\\Workspace"`）或非系统盘（如 `"E:\\"`）。
+  - 如果你的电脑只有 C 盘，建议开放具体的项目文件夹或桌面，**非必要不要直接写 `"C:\\"`**（避免误读系统或隐私目录）。
+- **改完立刻生效**：随时增删 `allowed_roots` 并保存 `config.json` 即可，**不需要重启 `Start-MCP.bat`**。
+
+### 2. 本地 Worker 权限级别（`workers.json`）
+
+当你让云端 Gemini 通过 `dispatch_worker` 调用本机编码工具时，权限由 `workers.json` 决定：
+
+- **默认安全模式（推荐）**：模板里 Claude Code 默认带 `--permission-mode acceptEdits`——它**只能读取和修改允许目录里的代码/文档，所有终端命令都会被自动拦截**，不会擅自装软件或删系统文件。
+- **需要跑测试/执行命令时**：如确需让 Agent 自动运行 `pytest` 或本地脚本，可以按需在 `workers.json` 中调整对应 CLI 的权限参数，或按文末进阶说明手动开启 `local_shell`（PowerShell）。
+- **改完立刻生效**：修改 `workers.json` 同样热加载，无需重启网关（仅新安装 CLI 并修改系统 `PATH` 后需要重启一次 `Start-MCP.bat`）。
+
+### 3. 日常报错时的自动引导
+
+如果以后你在对话里让 Gemini 访问了白名单之外的文件夹，或者某个 CLI 尚未安装，网关已内置引导指令：**Gemini 会主动告诉你需要把哪个路径加进 `config.json` 或检查 `workers.json` 哪一项**，照着改完保存即可继续。
 
 ---
 
