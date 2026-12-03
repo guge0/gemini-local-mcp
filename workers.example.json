@@ -1,0 +1,60 @@
+{
+  "_comment": "热加载 Worker 配置文件：可随时增删改任意 CLI 或模型，无需重启网关即可生效。command 必须为参数数组且使用 {prompt} 占位符，严禁拼接 shell 字符串。",
+  "workers": [
+    {
+      "id": "claude_fast",
+      "display_name": "Claude Code (Fast)",
+      "description": "视觉审美与轻量批量处理，额度消耗低",
+      "strengths": [
+        "UI/UX 视觉审校",
+        "轻量文档与代码批量改造",
+        "低成本快速迭代"
+      ],
+      "cost_tier": "low",
+      "command": [
+        "claude",
+        "-p",
+        "{prompt}",
+        "--permission-mode",
+        "acceptEdits"
+      ],
+      "env": {}
+    },
+    {
+      "id": "claude_reasoning",
+      "display_name": "Claude Code (Reasoning)",
+      "description": "复杂推理与长链路分析，额度充裕",
+      "strengths": [
+        "架构设计与复杂问题排查",
+        "长链路代码分析",
+        "多步骤推理与重构"
+      ],
+      "cost_tier": "medium",
+      "command": [
+        "claude",
+        "-p",
+        "{prompt}",
+        "--permission-mode",
+        "acceptEdits"
+      ],
+      "env": {}
+    },
+    {
+      "id": "agy_cli",
+      "display_name": "Antigravity CLI (agy)",
+      "description": "本地常规多文件工程修改与脚本执行（若 agy 不在 PATH 中，可改为本地绝对路径如 C:\\Users\\<YourUsername>\\AppData\\Local\\agy\\bin\\agy.exe）",
+      "strengths": [
+        "多文件工程改造",
+        "脚本编写与本地执行验证",
+        "端到端测试与修复"
+      ],
+      "cost_tier": "medium",
+      "command": [
+        "agy",
+        "-p",
+        "{prompt}"
+      ],
+      "env": {}
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# Runtime state, logs, and local secrets
+.runtime/
+runtime/
+config.json
+workers.json
+.env
+
+# Python / virtualenv / caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+*.log

@@ -1,0 +1,14 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "auth_token": "请替换为32位以上高强度随机密钥",
+  "public_base_url": "https://<your-device>.<your-tailnet>.ts.net",
+  "oauth_client_id": "gemini-local-mcp",
+  "oauth_client_secret": "请替换为高强度OAuth客户端密钥",
+  "oauth_passcode": "请替换为本地授权确认口令",
+  "allowed_roots": [
+    "D:\\Workspace"
+  ],
+  "max_read_chars": 30000,
+  "default_worker_timeout_sec": 600
+}
