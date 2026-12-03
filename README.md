@@ -54,11 +54,12 @@
      - `http://127.0.0.1:8765/health`
      - `https://<device>.<tailnet>.ts.net/health`
    - 验证 `https://<device>.<tailnet>.ts.net/.well-known/oauth-protected-resource` 返回 `200`。
-6. **向用户输出 4 项连接信息**，引导用户填入 Gemini App -> **Connected Apps** -> **`+ 自定义`**：
-   - **MCP 服务器 URL**：`https://<device>.<tailnet>.ts.net/mcp`
+6. **向用户输出 4 项连接信息与后续操作指引**：
+   - **MCP 服务器 URL**：`https://<device>.<tailnet>.ts.net/mcp`（提醒用户末尾必须带 `/mcp`）
    - **OAuth Client ID**：`config.json` 中的 `oauth_client_id`
    - **OAuth Client Secret**：`config.json` 中的 `oauth_client_secret`
-   - **浏览器弹窗确认口令**：`config.json` 中的 `oauth_passcode`（仅在授权弹窗页面输入）
+   - **浏览器弹窗确认口令**：`config.json` 中的 `oauth_passcode`（提醒用户仅在跳转后的授权网页中输入，不要填在 Gemini 设置表单里）
+   - 明确告知用户：入口在 Gemini App **设置 -> Connected Apps（已关联的应用）-> `+ 自定义`**；以后重启电脑或关闭终端后需要重新双击 `Start-MCP.bat`（或询问用户是否直接按本文档「日常使用与开机自启」配置登录自启）。
 
 ---
 
@@ -120,14 +121,64 @@ Invoke-RestMethod https://<your-device>.<your-tailnet>.ts.net/health
 
 返回 `{"status": "ok", "service": "local-orchestrator-mcp"}` 即表示就绪。
 
-### 第三步：接入云端 Gemini App（Connected Apps）
+### 第三步：在云端 Gemini App 中添加 MCP（逐项对照）
 
-1. 打开 Gemini App -> **Connected Apps（已关联的应用）** -> **`+ 自定义`（Add Custom Connected App）**：
-   - **名称**：`Local Orchestrator MCP`
-   - **MCP 服务器 URL**：`https://<your-device>.<your-tailnet>.ts.net/mcp`
-   - **认证方式**：选择 **OAuth**，填入 `config.json` 中的 `oauth_client_id` 与 `oauth_client_secret`。
-2. 浏览器弹出本地 `/oauth/authorize` 授权确认页时，输入 `config.json` 中的 `oauth_passcode` 并点击 **确认授权**。
-3. 在 Gemini 新对话中让它调用 `get_capabilities()`，能看到你的 `allowed_roots` 和本地 Worker 列表即彻底打通。
+1. **找到自定义连接器入口**
+   打开 Gemini App（桌面端或网页端）-> 左下角 **设置（Settings）** -> **Connected Apps（已关联的应用 / 应用）** -> 点击 **`+ 自定义`（Add Custom Connected App / 添加自定义 MCP）**。
+   > 不同版本客户端的菜单文案可能略有差异，认准「Connected Apps / 已关联的应用」里的自定义 MCP 入口即可。
+
+2. **逐格填写连接表单**
+   - **名称（Name）**：自定义一个好记的名字，例如 `Local Orchestrator MCP`。
+   - **MCP 服务器 URL（Server URL）**：填写 `https://<your-device>.<your-tailnet>.ts.net/mcp`（**注意末尾必须带 `/mcp`**，不要漏掉，也不要多加斜杠）。
+   - **认证方式（Authentication）**：选择 **OAuth**，展开客户端凭据输入框：
+     - **Client ID**：填入 `config.json` 中的 `oauth_client_id`（默认 `gemini-local-mcp`）。
+     - **Client Secret**：填入 `config.json` 中的 `oauth_client_secret`。
+     - *注意：`auth_token` 和 `oauth_passcode` 都**不要**填在这个表单里。*
+
+3. **完成浏览器弹窗授权**
+   点击保存/连接后，系统会自动打开浏览器跳转到你本机的 `/oauth/authorize` 确认页：
+   - 在输入框中填入 `config.json` 里的 **`oauth_passcode`**，点击 **确认授权**。
+   - 页面自动跳转回 Gemini 并显示“已连接”即完成。授权令牌会持久化保存在本地 `.runtime/oauth_tokens.json`，后续正常重启网关无需反复重新授权。
+
+4. **首次对话验证与权限弹窗提示**
+   - 在 Gemini 新建一个对话，发一句：`调用 get_capabilities 查看本地目录和可用 Worker`。
+   - **关于首次确认弹窗**：出于安全保护，Gemini 客户端在你第一次调用每个新工具（读文件、写文件、派发任务等）时，会弹出授权提示框。按需点击 **允许** 或 **始终允许** 即可；写入 `.bat` 等可执行脚本时，客户端可能会额外强制二次确认，这属于客户端侧正常安全机制，并非 MCP 配置故障。
+
+---
+
+## 日常使用与开机自启（必看）
+
+理解两个后台组件的生命周期，可以避免 90% 的 `HTTP 502` 报错：
+
+- **Tailscale Funnel（公网入口）**：执行过 `tailscale funnel --bg 8765` 后规则会持久化保存；只要 Windows 里的 Tailscale 随开机自启，公网域名就一直在线，无需重复敲命令。
+- **本地 MCP 网关（`Start-MCP.bat`）**：**仅在命令行黑框运行期间在线**。如果你关闭了窗口或重启了电脑，本地 `8765` 端口就会停止监听，此时在 Gemini 里调用工具会立刻报 `HTTP 502`。
+
+按你的使用习惯二选一即可：
+
+### 习惯 A：随用随开（最安全，推荐轻度用户）
+
+- 每次准备让 Gemini 操作本机前，双击 **`Start-MCP.bat`**。
+- 看到 `Launching local-orchestrator-mcp on port 8765...` 后，把窗口**最小化**（不要点右上角关闭）。
+- 用完想断开本地连接时，双击 **`Stop-MCP.bat`** 或直接关闭窗口即可。
+
+### 习惯 B：Windows 开机自动后台运行（免去每次手动点）
+
+如果你每天都要用，不想每次重启电脑都手动双击 `Start-MCP.bat`，可以在项目目录内打开 PowerShell，运行下面这段命令注册为**当前用户登录时自动后台启动**（无黑框弹窗、异常退出自动重启，且完整保留用户 `PATH` 中的 `claude` / `agy`）：
+
+```powershell
+$Action = New-ScheduledTaskAction -Execute "powershell.exe" `
+  -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PWD\start_server.ps1`"" `
+  -WorkingDirectory "$PWD"
+$Trigger = New-ScheduledTaskTrigger -AtLogOn
+$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "GeminiLocalMCP" -Action $Action -Trigger $Trigger -Settings $Settings -Force
+```
+
+以后想取消开机自启，在 PowerShell 中执行一行即可移除：
+
+```powershell
+Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
+```
 
 ---
 

@@ -52,11 +52,12 @@ If you use **Claude Code / Cursor / Antigravity**, send this repository URL alon
      - `http://127.0.0.1:8765/health`
      - `https://<device>.<tailnet>.ts.net/health`
    - Verify `https://<device>.<tailnet>.ts.net/.well-known/oauth-protected-resource` returns HTTP `200`.
-6. **Return the 4 connection values** for Gemini App -> **Connected Apps** -> **Add Custom Connected App**:
-   - **MCP Server URL**: `https://<device>.<tailnet>.ts.net/mcp`
+6. **Return the 4 connection values and user instructions**:
+   - **MCP Server URL**: `https://<device>.<tailnet>.ts.net/mcp` (remind the user the `/mcp` suffix is required)
    - **OAuth Client ID**: `oauth_client_id` from `config.json`
    - **OAuth Client Secret**: `oauth_client_secret` from `config.json`
-   - **Browser Confirmation Passcode**: `oauth_passcode` from `config.json` (entered on the local authorization page)
+   - **Browser Confirmation Passcode**: `oauth_passcode` from `config.json` (remind the user to enter it only on the popup browser authorization page, not in Gemini's settings form)
+   - Explicitly tell the user: open Gemini App -> **Settings -> Connected Apps -> Add Custom Connected App**; after a reboot or closing the terminal, they must double-click `Start-MCP.bat` again (or ask if they want Windows login auto-start configured per the "Daily Usage & Auto-Start" section).
 
 ---
 
@@ -116,14 +117,64 @@ Invoke-RestMethod http://127.0.0.1:8765/health
 Invoke-RestMethod https://<your-device>.<your-tailnet>.ts.net/health
 ```
 
-### Step 3: Connect in Cloud Gemini App
+### Step 3: Add the MCP Server in Cloud Gemini App
 
-1. Open Gemini App -> **Connected Apps** -> **Add Custom Connected App**:
-   - **Name**: `Local Orchestrator MCP`
-   - **MCP Server URL**: `https://<your-device>.<your-tailnet>.ts.net/mcp`
-   - **Authentication**: **OAuth**, using `oauth_client_id` and `oauth_client_secret` from `config.json`.
-2. When the local `/oauth/authorize` confirmation page opens, enter `oauth_passcode` and approve.
-3. In a new Gemini chat, call `get_capabilities()` to verify `allowed_roots` and available local workers.
+1. **Open the Custom Connected App menu**
+   Open Gemini App (Desktop or Web) -> **Settings** -> **Connected Apps** -> click **Add Custom Connected App** (`+ Custom`).
+   > Exact menu labels may vary slightly across Gemini App updates; look for the custom MCP connector option under Connected Apps.
+
+2. **Fill in the connection form**
+   - **Name**: Any friendly name, e.g. `Local Orchestrator MCP`.
+   - **MCP Server URL**: `https://<your-device>.<your-tailnet>.ts.net/mcp` (**must end with `/mcp`**).
+   - **Authentication**: Choose **OAuth**, then fill in the client credentials:
+     - **Client ID**: `oauth_client_id` from `config.json` (default `gemini-local-mcp`).
+     - **Client Secret**: `oauth_client_secret` from `config.json`.
+     - *Note: Do **not** enter `auth_token` or `oauth_passcode` in this form.*
+
+3. **Approve in the browser popup**
+   After saving/connecting, your browser opens your local `/oauth/authorize` confirmation page:
+   - Enter **`oauth_passcode`** from `config.json` and click approve.
+   - Once redirected back to Gemini, tokens are persisted in `.runtime/oauth_tokens.json` so normal gateway restarts will not require re-authorizing.
+
+4. **Verify in a new chat & tool approval prompts**
+   - Start a new Gemini chat and ask: `Call get_capabilities to show my local workspace and available workers.`
+   - **First-time permission prompts**: Gemini App prompts for confirmation the first time each tool (`fs_read`, `fs_write`, `dispatch_worker`, etc.) is used. Click **Allow** or **Always Allow** as needed. Writing executable scripts like `.bat` files may still trigger a client-side confirmation prompt—this is normal client security behavior, not an MCP misconfiguration.
+
+---
+
+## Daily Usage & Auto-Start (Important)
+
+Knowing how the two components behave prevents most `HTTP 502` errors:
+
+- **Tailscale Funnel (Public URL)**: Running `tailscale funnel --bg 8765` persists the rule. As long as Tailscale starts with Windows, your public HTTPS URL stays active without re-running commands.
+- **Local MCP Gateway (`Start-MCP.bat`)**: **Only runs while its terminal window stays open.** If you close the window or reboot Windows, local port `8765` stops listening and Gemini will return `HTTP 502`.
+
+Choose whichever workflow fits you best:
+
+### Workflow A: Start on Demand (Safest for Occasional Use)
+
+- Double-click **`Start-MCP.bat`** before using Gemini with your local files.
+- Once it prints `Launching local-orchestrator-mcp on port 8765...`, **minimize** the window (do not close it).
+- When finished, double-click **`Stop-MCP.bat`** or close the window to disconnect immediately.
+
+### Workflow B: Auto-Start Silently on Windows Login (Hands-Free)
+
+To avoid manually launching `Start-MCP.bat` after every reboot, run this in PowerShell inside the repository folder to register a hidden login task (auto-restarts on failure and preserves your user `PATH` for `claude` / `agy`):
+
+```powershell
+$Action = New-ScheduledTaskAction -Execute "powershell.exe" `
+  -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PWD\start_server.ps1`"" `
+  -WorkingDirectory "$PWD"
+$Trigger = New-ScheduledTaskTrigger -AtLogOn
+$Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "GeminiLocalMCP" -Action $Action -Trigger $Trigger -Settings $Settings -Force
+```
+
+To remove the auto-start task later:
+
+```powershell
+Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
+```
 
 ---
 
