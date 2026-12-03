@@ -45,12 +45,10 @@
    tailscale funnel status
    ```
    - 如果终端提示 Funnel 尚未开启并给出一个网页链接，**直接把链接发给用户点击“Enable”开启**，开启后再重跑一次上述命令，从中提取公网 HTTPS 域名 `https://<device>.<tailnet>.ts.net`。
-3. **主动用选择题向用户确认 3 项权限与偏好（不要替用户默认放开高危权限）**：
-   - **① 开放哪些磁盘/文件夹（`allowed_roots`）**：列出第 1 步查到的本机盘符，建议用户**优先只选工作文件夹**（例如 `D:\Workspace` 或桌面），明确提醒**非必要不要直接开放整个 `C:\`**，并告知用户以后随时可以改 `config.json` 增删，改完立刻生效无需重启。
-   - **② 本地 Worker 权限级别（`workers.json`）**：用大白话向用户解释并确认：
-     - *保守模式（默认推荐）*：Claude Code 使用 `--permission-mode acceptEdits`，只允许改写代码/文档，**不会**自动执行系统命令；
-     - *增强模式（按需开启）*：是否需要让 Agent 具备跑测试/执行终端命令的能力（如调整 CLI 权限参数，或额外启用 `local_shell` PowerShell Worker，启用前必须口头告知：`allowed_roots` 无法限制 PowerShell 内部命令越界）。
-   - **③ 日常启动方式**：询问用户是否顺手在桌面创建 `Start-MCP` / `Stop-MCP` 快捷方式，或直接注册为 Windows 登录自动后台启动（免去每次重启电脑后手动点开）。
+3. **与用户协商确认 3 项设置（不要替用户预设答案或擅自拍板）**：
+   - **① 开放哪些磁盘或文件夹（`allowed_roots`）**：列出第 1 步查到的本机盘符和常见目录，客观说明「只开放指定文件夹」与「开放整个盘符（包括系统盘 `C:\`）」各自的可访问范围，让用户自行决定写入哪些路径（并告知后续可随时修改 `config.json` 热生效）。
+   - **② 本地 Worker 能力与权限范围（`workers.json`）**：客观说明不同配置的效果差异——例如仅允许修改文件（如模板中 Claude Code 的 `--permission-mode acceptEdits`，会拦截终端命令）与允许执行测试/终端命令（调整 CLI 权限参数，或额外添加 `local_shell` PowerShell Worker，同时客观说明 `allowed_roots` 仅校验初始工作目录、无法限制 PowerShell 内部命令访问其他路径），由用户根据自己的需求决定如何配置。
+   - **③ 日常启动方式**：说明「手动双击 `Start-MCP.bat`」、「创建桌面 `Start-MCP` / `Stop-MCP` 快捷方式」和「注册 Windows 登录自动后台启动」的区别，按用户的选择执行。
 4. **生成本地配置文件**（禁止提交到 Git）：
    - 复制 `config.example.json` 为 `config.json`，复制 `workers.example.json` 为 `workers.json`。
    - 为 `auth_token`、`oauth_client_secret`、`oauth_passcode` 各自生成 32 位以上高强度随机字符串。
@@ -191,15 +189,15 @@ Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
 
 ---
 
-## 磁盘目录与权限设置速查（新手必读）
+## 磁盘目录与权限设置说明
 
-很多用户最关心“**Gemini 到底能碰我电脑上的哪些东西？怎么调权限？**”——这套网关把权限分成 **3 层**，全部由你本机的配置文件掌控：
+这套网关把本地可访问范围分成 **3 层**，具体开放到什么程度完全由你自己决定（也可以直接和你的本地 Agent 协商配置）：
 
 ### 1. 磁盘与目录白名单（`config.json` 里的 `allowed_roots`）
 
-只有写进 `allowed_roots` 的文件夹或磁盘，Gemini 才能查看和读写；其余路径会被网关直接拒绝。
+只有写进 `allowed_roots` 的文件夹或磁盘，Gemini 才能通过文件工具查看和读写；未列入的路径会被网关拒绝。
 
-- **写法注意**：JSON 文件里的 Windows 反斜杠必须写**两个**（`\\`），否则会报格式错误：
+- **写法注意**：JSON 文件里的 Windows 路径反斜杠必须写**两个**（`\\`），否则会报格式错误：
   ```json
   "allowed_roots": [
     "D:\\Workspace",
@@ -207,17 +205,14 @@ Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
     "C:\\Users\\你的用户名\\Desktop"
   ]
   ```
-- **开放文件夹 vs 开放整个盘符**：
-  - 优先建议**只开放你的工作文件夹**（如 `"D:\\Workspace"`）或非系统盘（如 `"E:\\"`）。
-  - 如果你的电脑只有 C 盘，建议开放具体的项目文件夹或桌面，**非必要不要直接写 `"C:\\"`**（避免误读系统或隐私目录）。
+- **开放范围由你决定**：可以只填单个项目文件夹，也可以填多个目录或整个盘符（若开放 `C:\` 等系统盘，意味着 Gemini 可以访问该盘内的全部文件，请按自身使用场景权衡）。
 - **改完立刻生效**：随时增删 `allowed_roots` 并保存 `config.json` 即可，**不需要重启 `Start-MCP.bat`**。
 
-### 2. 本地 Worker 权限级别（`workers.json`）
+### 2. 本地 Worker 权限范围（`workers.json`）
 
-当你让云端 Gemini 通过 `dispatch_worker` 调用本机编码工具时，权限由 `workers.json` 决定：
+当你让云端 Gemini 通过 `dispatch_worker` 调用本机 CLI 时，它能执行什么操作由 `workers.json` 里的命令参数决定：
 
-- **默认安全模式（推荐）**：模板里 Claude Code 默认带 `--permission-mode acceptEdits`——它**只能读取和修改允许目录里的代码/文档，所有终端命令都会被自动拦截**，不会擅自装软件或删系统文件。
-- **需要跑测试/执行命令时**：如确需让 Agent 自动运行 `pytest` 或本地脚本，可以按需在 `workers.json` 中调整对应 CLI 的权限参数，或按文末进阶说明手动开启 `local_shell`（PowerShell）。
+- **仅编辑文件 vs 允许执行命令**：模板中的 Claude Code 示例带有 `--permission-mode acceptEdits`（只放行文件编辑，拦截终端命令）；如果你需要它运行测试或系统命令，可以自行调整对应 CLI 的权限参数，或参考下方进阶配置添加 `local_shell`（PowerShell）。
 - **改完立刻生效**：修改 `workers.json` 同样热加载，无需重启网关（仅新安装 CLI 并修改系统 `PATH` 后需要重启一次 `Start-MCP.bat`）。
 
 ### 3. 日常报错时的自动引导

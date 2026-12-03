@@ -45,12 +45,10 @@ After cloning this repository, **guide the user in plain, non-technical language
    tailscale funnel status
    ```
    - If the terminal says Funnel is not enabled yet and prints an enablement URL, **give that exact link to the user to click "Enable"**, then re-run the command and extract `https://<device>.<tailnet>.ts.net`.
-3. **Ask the user 3 plain-language questions before writing configs (never silently grant high-risk permissions)**:
-   - **① Which folders or drives to allow (`allowed_roots`)**: Show the drives detected in Step 1. Recommend allowing **specific project folders first** (e.g. `D:\Workspace` or Desktop), warn **against opening the entire `C:\` drive unless truly needed**, and let them know `config.json` hot-reloads immediately without restarting the server.
-   - **② Local worker permission level (`workers.json`)**: Explain clearly in plain language:
-     - *Safe default (recommended)*: Claude Code runs with `--permission-mode acceptEdits`, meaning it can edit files inside allowed folders but **cannot** run arbitrary system commands.
-     - *Power-user mode (opt-in)*: Ask if they want workers to run tests or shell commands (either relaxing CLI flags or adding the optional `local_shell` PowerShell worker—always warn clearly that `allowed_roots` cannot stop PowerShell commands from accessing paths outside the whitelist).
-   - **③ Daily launch preference**: Ask whether to create Desktop shortcuts (`Start-MCP` / `Stop-MCP`) and/or register Windows login auto-start so they don't have to launch it manually after reboot.
+3. **Discuss and confirm 3 choices with the user (do not preset answers or decide on their behalf)**:
+   - **① Which folders or drives to allow (`allowed_roots`)**: Show the drives and common folders detected in Step 1, neutrally explain the scope difference between allowing specific folders vs. an entire drive (including `C:\`), and let the user decide which paths to include (noting that `config.json` hot-reloads immediately without restarting).
+   - **② Local worker capabilities & permissions (`workers.json`)**: Neutrally explain the difference between file-edit-only flags (e.g., Claude Code's `--permission-mode acceptEdits` in the template, which blocks shell commands) and allowing test/shell execution (adjusting CLI flags or adding the optional `local_shell` PowerShell worker, noting clearly that `allowed_roots` only constrains the initial `cwd` and cannot restrict PowerShell commands from accessing other paths). Let the user decide what fits their workflow.
+   - **③ Daily launch preference**: Explain the difference between manually double-clicking `Start-MCP.bat`, adding Desktop shortcuts (`Start-MCP` / `Stop-MCP`), and registering Windows login auto-start, then set up whichever the user prefers.
 4. **Generate local config files** (never commit to Git):
    - Copy `config.example.json` to `config.json` and `workers.example.json` to `workers.json`.
    - Generate 32+ character random secrets for `auth_token`, `oauth_client_secret`, and `oauth_passcode`.
@@ -189,13 +187,13 @@ Unregister-ScheduledTask -TaskName "GeminiLocalMCP" -Confirm:$false
 
 ---
 
-## Disk & Permission Settings Explained (Beginner Friendly)
+## Disk & Permission Settings Explained
 
-Everything Gemini can access on your computer is controlled locally across **3 clear layers**:
+Local access is controlled across **3 clear layers**. What to allow is entirely up to you (or something you can decide together with your local agent during setup):
 
 ### 1. Allowed Folders & Drives (`allowed_roots` in `config.json`)
 
-Gemini can only read or edit files inside folders listed in `allowed_roots`. Everything else is blocked with `PermissionError`.
+Gemini's file tools can only read or edit files inside folders listed in `allowed_roots`. Everything else is blocked with `PermissionError`.
 
 - **JSON path syntax**: Always use **double backslashes** (`\\`) for Windows paths in JSON:
   ```json
@@ -205,17 +203,14 @@ Gemini can only read or edit files inside folders listed in `allowed_roots`. Eve
     "C:\\Users\\YourName\\Desktop"
   ]
   ```
-- **Specific folder vs whole drive**:
-  - Start by allowing **specific project folders** (e.g. `"D:\\Workspace"`) or a secondary data drive (e.g. `"E:\\"`).
-  - If your PC only has a `C:` drive, allow specific folders (like your workspace or Desktop) instead of opening the entire `"C:\\"` drive.
+- **Choose your own scope**: You can list a single project folder, multiple folders, or entire drives (opening a system drive like `"C:\\"` grants access to all files on that drive—weigh this based on how you use it).
 - **Hot reload**: Any change you save in `config.json` takes effect immediately—**no need to restart `Start-MCP.bat`**.
 
 ### 2. Local Worker Permissions (`workers.json`)
 
-When Gemini dispatches local CLI tools via `dispatch_worker`, what they can do is controlled by `workers.json`:
+When Gemini dispatches local CLI tools via `dispatch_worker`, what they can do is controlled by the command flags in `workers.json`:
 
-- **Safe default (recommended)**: The default Claude Code entries use `--permission-mode acceptEdits`, which allows editing files inside the workspace while **blocking system shell commands**.
-- **Running tests or commands (opt-in)**: If you want workers to execute tests or local scripts, adjust the CLI flags in `workers.json` or manually add the optional `local_shell` (PowerShell) entry shown in the Advanced section.
+- **File edits only vs. command execution**: The template's Claude Code entries include `--permission-mode acceptEdits` (allows file edits, blocks shell commands). If you want workers to run tests or terminal commands, adjust the CLI flags or add the optional `local_shell` (PowerShell) entry shown in the Advanced section.
 - **Hot reload**: Edits to `workers.json` take effect immediately without restarting (restart `Start-MCP.bat` only if you just installed a new CLI and updated your Windows `PATH`).
 
 ### 3. Built-in Guidance During Daily Chats
