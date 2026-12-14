@@ -1,5 +1,7 @@
 # gemini-local-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/guge0/gemini-local-mcp)](https://m8ven.ai/mcp/guge0/gemini-local-mcp?s=readme)
+
 > [中文](README.md) | **English**
 >
 > Windows 10/11 · Python 3.11+ · FastMCP (Streamable HTTP) · OAuth 2.1 + PKCE · MIT License
