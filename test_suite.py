@@ -586,3 +586,37 @@ def test_oauth21_end_to_end_flow(isolated_env):
                 assert after_revoke.status_code == 401
 
     asyncio.run(_run())
+
+
+def test_tool_annotations_explicit_booleans() -> None:
+    """Every MCP tool must declare all four standard ToolAnnotations hints as explicit booleans."""
+    expected = {
+        "get_capabilities": (True, False, True, False),
+        "fs_list": (True, False, True, False),
+        "fs_read": (True, False, True, False),
+        "get_task_status": (True, False, True, False),
+        "fs_write": (False, True, True, False),
+        "fs_patch": (False, True, False, False),
+        "dispatch_worker": (False, True, False, True),
+        "cancel_task": (False, True, True, False),
+    }
+
+    async def _run() -> None:
+        tools = await server.mcp.list_tools()
+        by_name = {t.name: t for t in tools}
+        assert set(by_name.keys()) == set(expected.keys())
+        for name, (ro, dest, idem, open_world) in expected.items():
+            ann = by_name[name].annotations
+            assert ann is not None, f"{name} missing annotations"
+            dumped = ann.model_dump(by_alias=True)
+            for field, exp_val in (
+                ("readOnlyHint", ro),
+                ("destructiveHint", dest),
+                ("idempotentHint", idem),
+                ("openWorldHint", open_world),
+            ):
+                actual = dumped.get(field)
+                assert type(actual) is bool, f"{name}.{field} must be bool, got {actual!r}"
+                assert actual is exp_val, f"{name}.{field} expected {exp_val}, got {actual}"
+
+    asyncio.run(_run())

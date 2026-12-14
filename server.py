@@ -73,7 +73,14 @@ def _run_audited(tool_name: str, target: str, fn: Callable[[], T]) -> T:
         raise
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def get_capabilities() -> dict[str, Any]:
     """Hot-reload workers.json and config.json, returning available workers, allowed_roots, and CLI PATH checks.
 
@@ -86,7 +93,14 @@ def get_capabilities() -> dict[str, Any]:
     return _run_audited("get_capabilities", "workers.json", get_capabilities_info)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def fs_list(path: str, max_depth: int = 2) -> dict[str, Any]:
     """List directory contents inside allowed_roots up to max_depth.
 
@@ -102,7 +116,14 @@ def fs_list(path: str, max_depth: int = 2) -> dict[str, Any]:
     return _run_audited("fs_list", path, lambda: list_directory(path=path, max_depth=max_depth))
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def fs_read(path: str, start_line: int = 1, end_line: int = 200) -> dict[str, Any]:
     """Read a UTF-8 text file by 1-based line range inside allowed_roots.
 
@@ -123,7 +144,14 @@ def fs_read(path: str, start_line: int = 1, end_line: int = 200) -> dict[str, An
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def fs_write(path: str, content: str, overwrite: bool = True) -> dict[str, Any]:
     """Create or overwrite a UTF-8 file inside allowed_roots, automatically creating parent directories.
 
@@ -141,7 +169,14 @@ def fs_write(path: str, content: str, overwrite: bool = True) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    }
+)
 def fs_patch(path: str, old_text: str, new_text: str) -> dict[str, Any]:
     """Perform an exact, unique search-and-replace edit on a UTF-8 file inside allowed_roots.
 
@@ -161,7 +196,14 @@ def fs_patch(path: str, old_text: str, new_text: str) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    }
+)
 def dispatch_worker(
     worker_id: str,
     workdir: str,
@@ -195,7 +237,14 @@ def dispatch_worker(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def get_task_status(task_id: str, tail_chars: int = 4000) -> dict[str, Any]:
     """Query status, duration, exit code, and trailing stdout/stderr output for a dispatched worker task.
 
@@ -213,7 +262,14 @@ def get_task_status(task_id: str, tail_chars: int = 4000) -> dict[str, Any]:
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations={
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+)
 def cancel_task(task_id: str) -> dict[str, Any]:
     """Cancel a running worker task by terminating its Windows/POSIX process tree and updating state.
 
