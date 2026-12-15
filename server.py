@@ -41,7 +41,7 @@ from worker_manager import (
 T = TypeVar("T")
 
 OAUTH_CODE_TTL_SEC = 300
-OAUTH_ACCESS_TOKEN_TTL_SEC = 3600
+OAUTH_ACCESS_TOKEN_TTL_SEC = 86400 * 7
 _OAUTH_LOCK = threading.Lock()
 _AUTH_CODES: dict[str, dict[str, Any]] = {}
 
@@ -779,6 +779,7 @@ def create_app():
     return mcp.http_app(
         transport="streamable-http",
         path="/mcp",
+        stateless_http=True,
         middleware=[Middleware(BearerAuthMiddleware)],
     )
 
