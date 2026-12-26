@@ -361,8 +361,13 @@ def read_file_range(path: str, start_line: int = 1, end_line: int = 200) -> dict
     }
 
 
-def write_file_content(path: str, content: str, overwrite: bool = True) -> dict[str, Any]:
-    """Write UTF-8 text content inside allowed_roots, creating parent directories if needed."""
+def write_file_content(
+    path: str,
+    content: str,
+    overwrite: bool = True,
+    append: bool = False,
+) -> dict[str, Any]:
+    """Write or append UTF-8 text content inside allowed_roots, creating parent directories if needed."""
     cfg = load_config()
     target = validate_path(path, cfg)
 
@@ -370,17 +375,22 @@ def write_file_content(path: str, content: str, overwrite: bool = True) -> dict[
     if existed:
         if target.is_dir():
             raise IsADirectoryError(f"Target path is an existing directory: {target}")
-        if not overwrite:
+        if not append and not overwrite:
             raise FileExistsError(f"File already exists and overwrite=False: {target}")
 
     target.parent.mkdir(parents=True, exist_ok=True)
     raw_bytes = content.encode("utf-8")
-    target.write_bytes(raw_bytes)
+    if append and existed:
+        with target.open("ab") as fh:
+            fh.write(raw_bytes)
+    else:
+        target.write_bytes(raw_bytes)
 
     return {
         "path": str(target),
         "bytes_written": len(raw_bytes),
-        "overwritten": existed,
+        "overwritten": existed and not append,
+        "appended": append and existed,
     }
 
 

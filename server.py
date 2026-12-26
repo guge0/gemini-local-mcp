@@ -152,20 +152,24 @@ def fs_read(path: str, start_line: int = 1, end_line: int = 200) -> dict[str, An
         "openWorldHint": False,
     }
 )
-def fs_write(path: str, content: str, overwrite: bool = True) -> dict[str, Any]:
-    """Create or overwrite a UTF-8 file inside allowed_roots, automatically creating parent directories.
+def fs_write(path: str, content: str, overwrite: bool = True, append: bool = False) -> dict[str, Any]:
+    """Create, overwrite, or append UTF-8 content to a file inside allowed_roots.
+
+    Automatically creates parent directories. For very large content (>100KB), split into
+    multiple calls using `append=False` for the first chunk and `append=True` for subsequent chunks.
 
     Args:
         path: Absolute destination file path inside one of `allowed_roots`.
-        content: Full UTF-8 text content to write.
-        overwrite: If False, fail when the file already exists (default True).
+        content: UTF-8 text content to write or append.
+        overwrite: If False (and append=False), fail when the file already exists (default True).
+        append: If True, append `content` to the end of the file instead of overwriting (default False).
     Returns:
-        Dictionary with `path`, `bytes_written`, and `overwritten`.
+        Dictionary with `path`, `bytes_written`, `overwritten`, and `appended`.
     """
     return _run_audited(
         "fs_write",
         path,
-        lambda: write_file_content(path=path, content=content, overwrite=overwrite),
+        lambda: write_file_content(path=path, content=content, overwrite=overwrite, append=append),
     )
 
 
@@ -784,7 +788,28 @@ def create_app():
     )
 
 
+def _disable_windows_quick_edit() -> None:
+    """Disable Windows console QuickEdit mode so clicking the window never freezes the server."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        std_input_handle = -10
+        enable_quick_edit = 0x0040
+        enable_extended_flags = 0x0080
+        handle = kernel32.GetStdHandle(std_input_handle)
+        mode = ctypes.c_uint32()
+        if handle and kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            new_mode = (mode.value & ~enable_quick_edit) | enable_extended_flags
+            kernel32.SetConsoleMode(handle, new_mode)
+    except Exception:
+        pass
+
+
 def main() -> None:
+    _disable_windows_quick_edit()
     warnings = validate_startup_config()
     for warning in warnings:
         print(f"[WARN] {warning}", file=sys.stderr)
@@ -792,7 +817,15 @@ def main() -> None:
     cfg = load_config()
     app = create_app()
     print(f"[INFO] Starting local-orchestrator-mcp on http://{cfg['host']}:{cfg['port']}/mcp")
-    uvicorn.run(app, host=cfg["host"], port=cfg["port"], log_level="info")
+    uvicorn.run(
+        app,
+        host=cfg["host"],
+        port=cfg["port"],
+        log_level="info",
+        timeout_keep_alive=120,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1",
+    )
 
 
 if __name__ == "__main__":
